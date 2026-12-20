@@ -40,6 +40,16 @@
 ctest --test-dir build --output-on-failure
 ```
 
+## 发布版
+
+预编译的 `msys2_bash_mcp.exe` 会附在
+[releases](https://github.com/realysy/msys2_bash_mcp/releases)。
+
+这个 exe 不是自包含的。它动态链接 UCRT64 运行时 DLL，并启动
+`<MSYS2_ROOT>\usr\bin\bash.exe`。下载发布版后运行需要已安装的 MSYS2 UCRT64
+（或基于 MSYS2 的 Git for Windows bash），需要 UCRT64 运行时 DLL 目录在 `PATH` 中，
+并且 `MSYS2_ROOT` 指向该安装目录。没有 MSYS2 的干净 Windows 机器无法启动它。
+
 ## 使用
 
 在 MCP 客户端配置中加入该服务器：

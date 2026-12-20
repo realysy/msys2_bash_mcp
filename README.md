@@ -43,6 +43,17 @@ Run tests:
 ctest --test-dir build --output-on-failure
 ```
 
+## Release
+
+Prebuilt `msys2_bash_mcp.exe` assets are attached to
+[releases](https://github.com/realysy/msys2_bash_mcp/releases).
+
+The executable is not self-contained. It dynamically links UCRT64 runtime DLLs
+and spawns `<MSYS2_ROOT>\usr\bin\bash.exe`. To run a downloaded release you
+need MSYS2 UCRT64 installed (or the MSYS2-based Git for Windows bash), the UCRT64
+runtime DLL directory on `PATH`, and `MSYS2_ROOT` pointing to that installation.
+It will not start on a clean Windows machine without MSYS2.
+
 ## Use
 
 Add the server to your MCP client configuration:

@@ -5,6 +5,6 @@
 #ifndef MSYS2_BASH_MCP_VERSION_H
 #define MSYS2_BASH_MCP_VERSION_H
 
-#define MSYS2_BASH_MCP_VERSION "0.2.0"
+#define MSYS2_BASH_MCP_VERSION "1.0.0"
 
 #endif
