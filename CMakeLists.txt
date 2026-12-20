@@ -19,6 +19,7 @@ add_executable(msys2_bash_mcp src/main.cpp)
 
 target_include_directories(msys2_bash_mcp PRIVATE
     3rd
+    src
 )
 
 target_compile_definitions(msys2_bash_mcp PRIVATE

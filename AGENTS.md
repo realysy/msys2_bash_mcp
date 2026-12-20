@@ -30,7 +30,14 @@ It can also be pointed at Git for Windows' bash by setting
 │   ├── test_main.cpp    ← runner
 │   └── cases/           ← test cases split by category
 └── src/
-    └── main.cpp         ← all implementation
+    ├── main.cpp         ← entry point: includes the modules + main()
+    ├── common.h         ← shared platform and std-library includes
+    ├── utf8.h           ← UTF-8/UTF-16 conversion + command-line escaping
+    ├── env_block.h      ← child environment block construction
+    ├── output_buffer.h  ← head/tail output truncation + pipe reader
+    ├── config.h         ← path mapping + denied-command configuration
+    ├── run_command.h    ← bash process launch + Job Object lifecycle
+    └── jsonrpc.h        ← JSON-RPC schema, dispatch, cancellation
 ```
 
 ## Building
@@ -96,7 +103,8 @@ instructions or system prompt:
 
 > On Windows, use `msys2_bash` (MCP tool) for cmake / gcc / g++ / make /
 > ninja / pkg-config and any other MSYS2 toolchain command instead of any
-> other shell tool.
+> other shell tool. Also use it whenever you need to run a bash shell
+> script (`.sh`) or any other POSIX shell command.
 
 ## Tool arguments
 

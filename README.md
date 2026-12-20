@@ -4,7 +4,9 @@ A local MCP stdio server for Windows that exposes a single tool, `msys2_bash`,
 which runs commands inside MSYS2 bash (UCRT64 by default). Git Bash is also
 expected to work when pointed at its installation directory (see
 [Using with Git Bash](#using-with-git-bash)). This keeps the MSYS2 toolchain
-(`cmake`, `gcc`/`g++`, `ninja`, `pkg-config`, ...) usable by MCP-capable agents.
+(`cmake`, `gcc`/`g++`, `ninja`, `pkg-config`, ...) usable by MCP-capable agents,
+and it is also the way to run bash shell scripts (`.sh`) and POSIX shell commands
+on Windows.
 
 ## Features
 
