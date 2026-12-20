@@ -2,6 +2,13 @@
 
 // ===================== JSON-RPC helpers =====================
 
+TEST(toolName_accepts_raw_and_prefixed_aliases) {
+    CHECK(isToolName("msys2_bash"));
+    CHECK(isToolName("mcp__msys2__msys2_bash"));
+    CHECK(!isToolName("other"));
+    CHECK(!isToolName(""));
+}
+
 TEST(stringifyId_string_and_number) {
     CHECK(stringifyId(json("abc")) == "abc");
     CHECK(stringifyId(json(42)) == "42");

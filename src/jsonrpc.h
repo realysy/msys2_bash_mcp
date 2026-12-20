@@ -100,6 +100,14 @@ static json buildToolSchema() {
     };
 }
 
+// The MCP client registry prefixes tools as "mcp__<server>__<tool>", so
+// accept both the raw tool name and the prefixed form to be forgiving of how
+// an agent addresses the tool.
+static bool isToolName(const std::string& name) {
+    return name == "msys2_bash" ||
+           name == "mcp__msys2__msys2_bash";
+}
+
 static void handleToolCallAsync(json id, json params, ServerConfig cfg) {
     const std::string reqKey = stringifyId(id);
     auto activeReq = std::make_shared<ActiveRequest>();
@@ -115,8 +123,10 @@ static void handleToolCallAsync(json id, json params, ServerConfig cfg) {
     std::thread([id, params, cfg, activeReq, reqKey]() {
         try {
             const std::string name = params.value("name", "");
-            if (name != "msys2_bash") {
-                sendJson(makeError(id, -32602, "Unknown tool: " + name));
+            if (!isToolName(name)) {
+                sendJson(makeError(id, -32602,
+                    "Unknown tool: " + name +
+                    " (available tools: msys2_bash)"));
                 std::lock_guard<std::mutex> lk(g_activeMutex);
                 g_active.erase(reqKey);
                 std::lock_guard<std::mutex> lk2(g_inflightMtx);
