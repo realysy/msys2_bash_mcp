@@ -31,6 +31,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cwctype>
@@ -100,6 +102,18 @@ static std::wstring upperW(std::wstring s) {
     return s;
 }
 
+// Extract the variable name from an environment entry (for sorting).
+static std::wstring envEntryNameUpper(const std::wstring& entry) {
+    auto eq = entry.find(L'=');
+    if (eq == std::wstring::npos) return upperW(entry);
+    if (eq == 0) {
+        // Pseudo entry like "=C:=C:\...": the name is up to the second '='.
+        auto eq2 = entry.find(L'=', 1);
+        return upperW(eq2 != std::wstring::npos ? entry.substr(0, eq2) : entry);
+    }
+    return upperW(entry.substr(0, eq));
+}
+
 // Build a UTF-16 environment block by copying the current process env and
 // applying overrides. Windows env var names are case-insensitive.
 static std::vector<wchar_t> buildEnvBlock(
@@ -150,6 +164,30 @@ static std::vector<wchar_t> buildEnvBlock(
         std::wstring entry = originalName[uk] + L"=" + v;
         block.insert(block.end(), entry.begin(), entry.end());
         block.push_back(L'\0');
+    }
+
+    // Issue: CreateProcess expects environment block entries sorted by
+    // variable name, case-insensitively. Parse the assembled block, sort,
+    // and rebuild it (dropping the temporary single trailing NUL).
+    {
+        std::vector<std::wstring> entries;
+        size_t i = 0;
+        while (i < block.size() && block[i] != L'\0') {
+            size_t start = i;
+            while (i < block.size() && block[i] != L'\0') ++i;
+            entries.emplace_back(block.begin() + (std::ptrdiff_t)start,
+                                 block.begin() + (std::ptrdiff_t)i);
+            ++i; // skip NUL separator
+        }
+        std::sort(entries.begin(), entries.end(),
+                  [](const std::wstring& a, const std::wstring& b) {
+                      return envEntryNameUpper(a) < envEntryNameUpper(b);
+                  });
+        block.clear();
+        for (const auto& entry : entries) {
+            block.insert(block.end(), entry.begin(), entry.end());
+            block.push_back(L'\0');
+        }
     }
 
     block.push_back(L'\0'); // double-NUL terminator
@@ -326,7 +364,7 @@ static RunResult runCommand(
         nullptr,
         nullptr,
         TRUE, // inherit handles (hOutWrite, hErrWrite, hNul)
-        CREATE_NO_WINDOW | CREATE_SUSPENDED,
+        CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
         envBlock.data(),
         lpCwd,
         &si,
@@ -441,6 +479,11 @@ struct ActiveRequest {
 static std::mutex g_activeMutex;
 static std::unordered_map<std::string, std::shared_ptr<ActiveRequest>> g_active;
 
+// In-flight tools/call requests: main waits for these before exiting on EOF.
+static int g_inflight = 0;
+static std::mutex g_inflightMtx;
+static std::condition_variable g_inflightCv;
+
 static std::string stringifyId(const json& id) {
     if (id.is_string()) return id.get<std::string>();
     return id.dump();
@@ -451,7 +494,7 @@ static json buildToolSchema() {
         {"name", "msys2_bash"},
         {"description",
          "Execute a command inside MSYS2 bash (UCRT64 by default). "
-         "Use this — NOT the built-in bash tool — whenever you need to run "
+         "Use this - NOT the built-in bash tool - whenever you need to run "
          "cmake, gcc/g++, make, ninja, pkg-config, or any other tool that lives "
          "in the MSYS2 environment. Paths can use MSYS2 conventions (/c/..., /e/...). "
          "The shell is a non-interactive login shell: /etc/profile is sourced, "
@@ -494,6 +537,10 @@ static void handleToolCallAsync(json id, json params, ServerConfig cfg) {
         std::lock_guard<std::mutex> lk(g_activeMutex);
         g_active[reqKey] = activeReq;
     }
+    {
+        std::lock_guard<std::mutex> lk(g_inflightMtx);
+        ++g_inflight;
+    }
 
     std::thread([id, params, cfg, activeReq, reqKey]() {
         try {
@@ -502,6 +549,8 @@ static void handleToolCallAsync(json id, json params, ServerConfig cfg) {
                 sendJson(makeError(id, -32602, "Unknown tool: " + name));
                 std::lock_guard<std::mutex> lk(g_activeMutex);
                 g_active.erase(reqKey);
+                std::lock_guard<std::mutex> lk2(g_inflightMtx);
+                if (--g_inflight == 0) g_inflightCv.notify_all();
                 return;
             }
 
@@ -554,6 +603,8 @@ static void handleToolCallAsync(json id, json params, ServerConfig cfg) {
         }
         std::lock_guard<std::mutex> lk(g_activeMutex);
         g_active.erase(reqKey);
+        std::lock_guard<std::mutex> lk2(g_inflightMtx);
+        if (--g_inflight == 0) g_inflightCv.notify_all();
     }).detach();
 }
 
@@ -592,7 +643,11 @@ int main() {
         line.clear();
         while (true) {
             if (!fgets(buf, sizeof(buf), stdin)) {
-                if (line.empty()) return 0;
+                if (line.empty()) {
+                    std::unique_lock<std::mutex> lk(g_inflightMtx);
+                    g_inflightCv.wait(lk, [] { return g_inflight == 0; });
+                    return 0;
+                }
                 break;
             }
             line += buf;

@@ -35,3 +35,8 @@ target_link_libraries(msys2_bash_mcp PRIVATE
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(msys2_bash_mcp PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()

@@ -25,6 +25,11 @@ tool and instruct the agent to prefer it for compilation tasks.
 ├── scripts/
 │   ├── build.sh         ← cmake configure + build
 │   └── run.sh           ← build if needed, then exec the server
+├── tests/
+│   ├── CMakeLists.txt
+│   ├── test_framework.h ← minimal test registry + assertions
+│   ├── test_main.cpp    ← runner
+│   └── cases/           ← test cases split by category
 └── src/
     └── main.cpp         ← all implementation
 ```
