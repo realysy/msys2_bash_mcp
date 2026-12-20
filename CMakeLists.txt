@@ -15,6 +15,37 @@ endif()
 
 find_package(Threads REQUIRED)
 
+add_library(msys2_bash_mcp_core STATIC
+    src/utf8.cpp
+    src/env_block.cpp
+    src/output_buffer.cpp
+    src/config.cpp
+    src/command_risk.cpp
+    src/progress.cpp
+    src/run_command.cpp
+    src/jsonrpc.cpp
+)
+
+target_include_directories(msys2_bash_mcp_core PRIVATE
+    3rd
+    src
+)
+
+target_compile_definitions(msys2_bash_mcp_core PRIVATE
+    UNICODE
+    _UNICODE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+)
+
+target_link_libraries(msys2_bash_mcp_core PRIVATE
+    Threads::Threads
+)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(msys2_bash_mcp_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
+
 add_executable(msys2_bash_mcp src/main.cpp)
 
 target_include_directories(msys2_bash_mcp PRIVATE
@@ -31,6 +62,7 @@ target_compile_definitions(msys2_bash_mcp PRIVATE
 
 target_link_libraries(msys2_bash_mcp PRIVATE
     Threads::Threads
+    msys2_bash_mcp_core
 )
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

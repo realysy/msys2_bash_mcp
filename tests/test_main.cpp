@@ -1,12 +1,10 @@
 // msys2_bash_mcp test runner.
 //
-// The implementation lives in a single translation unit (src/main.cpp) with
-// static helpers, so the runner includes it once with `main` renamed out of
-// the way, then pulls in the categorized test files below.
+// The implementation lives in src/*.cpp (declarations in src/*.h) and is linked
+// into this test target as a static library, so the tests exercise the same
+// code as the server executable.
 
-#define main msys2_bash_server_main
-#include "../src/main.cpp"
-#undef main
+#include "../src/jsonrpc.h"
 
 #include <cstddef>
 #include <cstdio>

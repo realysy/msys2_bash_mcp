@@ -15,6 +15,7 @@ It can also be pointed at Git for Windows' bash by setting
 ```
 .
 ├── README.md
+├── README.zh-CN.md
 ├── LICENSE
 ├── AGENTS.md            ← you are here
 ├── CMakeLists.txt
@@ -31,17 +32,22 @@ It can also be pointed at Git for Windows' bash by setting
 │   ├── test_main.cpp    ← runner
 │   └── cases/           ← test cases split by category
 └── src/
-    ├── main.cpp         ← entry point: includes the modules + main()
+    ├── main.cpp         ← entry point: includes module headers + main()
     ├── common.h         ← shared platform and std-library includes
-    ├── utf8.h           ← UTF-8/UTF-16 conversion + command-line escaping
-    ├── env_block.h      ← child environment block construction
-    ├── output_buffer.h  ← head/tail output truncation + pipe reader
-    ├── progress.h       ← progress marker and heuristic parsing
-    ├── command_risk.h   ← built-in destructive-command safety gate
-    ├── config.h         ← path mapping + denied-command configuration
-    ├── run_command.h    ← bash process launch + Job Object lifecycle
-    └── jsonrpc.h        ← JSON-RPC schema, dispatch, cancellation
+    ├── utf8.h/.cpp      ← UTF-8/UTF-16 conversion + command-line escaping
+    ├── env_block.h/.cpp ← child environment block construction
+    ├── output_buffer.h/.cpp ← head/tail output truncation + pipe reader
+    ├── progress.h/.cpp  ← progress marker and heuristic parsing
+    ├── command_risk.h/.cpp ← built-in destructive-command safety gate
+    ├── config.h/.cpp    ← path mapping + denied-command configuration
+    ├── run_command.h/.cpp ← bash process launch + Job Object lifecycle
+    └── jsonrpc.h/.cpp   ← JSON-RPC schema, dispatch, cancellation
 ```
+
+`src/*.h` contain declarations (and small data-only structs), while
+`src/*.cpp` contain the implementations. They are built into the static
+library `msys2_bash_mcp_core`, which is linked into both the server
+executable and the test executable.
 
 ## Building
 

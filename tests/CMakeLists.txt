@@ -13,6 +13,7 @@ target_compile_definitions(msys2_bash_mcp_tests PRIVATE
 
 target_link_libraries(msys2_bash_mcp_tests PRIVATE
     Threads::Threads
+    msys2_bash_mcp_core
 )
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
