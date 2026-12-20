@@ -66,12 +66,24 @@ Add the server to your MCP client config (Claude-Code `mcpServers` shape):
 }
 ```
 
-The only two env vars the server reads:
+The server reads these env vars:
 
 | Env | Default | Meaning |
 |---|---|---|
 | `MSYS2_ROOT` | `E:\msys2\msys64` | Where MSYS2 is installed; the server looks for `usr\bin\bash.exe` under it. |
 | `MSYSTEM`    | `UCRT64`           | Passed to bash so `/etc/profile` picks the right toolchain PATH. |
+| `MSYS2_BASH_CONFIG` | unset | Path to a JSON config file with `{"denied_commands": [...]}` (top-level array also accepted). MSYS2-style paths allowed. |
+| `MSYS2_BASH_DENY_COMMANDS` | unset | JSON array of entries or newline-separated regex patterns for forbidden commands. |
+
+### Denied commands
+
+Entries are ECMAScript regexes searched against the raw `command` string
+(case-insensitive by default). Each entry is either a string pattern or an
+object `{"pattern": "...", "message": "...", "case_sensitive": true}`.
+Matching commands are rejected before bash is spawned, returning a tool error
+`Blocked by configuration: ...`. Config is loaded once at startup; load or
+parse errors are printed to stderr and the server exits 1 (fail closed).
+This is a best-effort filter, not a sandbox.
 
 ### Telling an agent to use it
 

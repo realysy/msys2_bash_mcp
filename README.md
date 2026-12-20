@@ -56,6 +56,49 @@ Environment variables:
 |---|---|---|
 | `MSYS2_ROOT` | `E:\msys2\msys64` | MSYS2 installation root (uses `usr\bin\bash.exe`) |
 | `MSYSTEM` | `UCRT64` | Toolchain environment passed to bash |
+| `MSYS2_BASH_CONFIG` | unset | Path to a JSON config file (see below). MSYS2-style paths such as `/d/config.json` are accepted. |
+| `MSYS2_BASH_DENY_COMMANDS` | unset | Denied command patterns: a JSON array (same entries as `denied_commands`) or newline-separated regex patterns |
+
+### Forbidden commands
+
+You can block commands before they are executed. Patterns are ECMAScript
+regular expressions matched (case-insensitive by default) against the raw
+`command` string. A blocked call returns `isError: true` with a
+`Blocked by configuration: ...` message and never spawns bash.
+
+Via env in the MCP client config:
+
+```json
+{
+  "mcpServers": {
+    "msys2": {
+      "command": "C:\\path\\to\\msys2_bash_mcp.exe",
+      "env": {
+        "MSYS2_ROOT": "E:\\msys2\\msys64",
+        "MSYS2_BASH_DENY_COMMANDS": "[\"rm\\\\s+-rf\\\\s+/\", \"shutdown\"]"
+      }
+    }
+  }
+}
+```
+
+Or via a JSON config file referenced by `MSYS2_BASH_CONFIG`:
+
+```json
+{
+  "denied_commands": [
+    "rm\\s+-rf\\s+/",
+    { "pattern": "shutdown", "message": "shutting down is blocked" },
+    { "pattern": "Format-Volume", "case_sensitive": true }
+  ]
+}
+```
+
+A top-level JSON array is also accepted as the `denied_commands` list. Invalid
+config (bad JSON, invalid regex, missing file) is reported on stderr and the
+server exits with status 1 rather than running with a partially loaded policy.
+Note that this is a best-effort command-line filter, not a sandbox: it cannot
+prevent obfuscated or indirect execution.
 
 Tool arguments:
 

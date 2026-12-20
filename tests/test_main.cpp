@@ -19,6 +19,7 @@
 
 #include "cases/escape_arg_tests.h"
 #include "cases/path_tests.h"
+#include "cases/deny_config_tests.h"
 #include "cases/unicode_tests.h"
 #include "cases/output_buffer_tests.h"
 #include "cases/env_block_tests.h"

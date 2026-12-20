@@ -114,4 +114,23 @@ TEST(runCommand_integration_bash) {
         CHECK_MSG(norm(r.stdoutText) == norm(wideToUtf8(curW)),
                   "cwd mismatch: " + r.stdoutText + " vs " + wideToUtf8(curW));
     }
+
+    // Denied commands are rejected before bash is spawned.
+    {
+        ServerConfig denyCfg = cfg;
+        std::string err;
+        CHECK(appendDenyRulesFromJson(json::array({"mkdir"}), denyCfg.denyRules, err));
+
+        std::atomic<bool> cancelled{false};
+        RunResult blocked = runCommand(denyCfg, "mkdir /tmp/should_not_exist_ms2",
+                                       "", 30000, 1 << 20, cancelled);
+        CHECK(blocked.error.find("Blocked by configuration") != std::string::npos);
+        CHECK(blocked.stdoutText.empty());
+
+        std::atomic<bool> cancelled2{false};
+        RunResult allowed = runCommand(denyCfg, "echo allowed", "",
+                                       30000, 1 << 20, cancelled2);
+        CHECK_MSG(allowed.error.empty(), "runCommand error: " + allowed.error);
+        CHECK(allowed.stdoutText == "allowed\n");
+    }
 }
