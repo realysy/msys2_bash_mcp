@@ -277,6 +277,44 @@ static bool fileExists(const std::wstring& path) {
     return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+// Translate an MSYS2/POSIX-style path to a Windows path so callers can pass
+// things like "/d/mycode" or "/cygdrive/d/mycode" as cwd (CreateProcessW
+// requires a Windows path such as "D:\\mycode"). Windows-style and relative
+// paths are returned unchanged.
+static std::wstring msysPathToWindows(const std::wstring& path) {
+    if (path.size() < 2 || path[0] != L'/') return path;
+
+    std::wstring drive;
+    size_t restPos = 0;
+
+    if (path.size() >= 11 && path.compare(0, 10, L"/cygdrive/") == 0 &&
+        iswalpha(path[10])) {
+        drive.push_back((wchar_t)towupper(path[10]));
+        restPos = 11;
+    } else if (iswalpha(path[1]) &&
+               (path.size() == 2 || path[2] == L'/')) {
+        drive.push_back((wchar_t)towupper(path[1]));
+        restPos = 2;
+    } else {
+        return path;
+    }
+
+    std::wstring out = drive + L":";
+    if (restPos >= path.size()) {
+        // "/d" -> "D:\"
+        out += L"\\";
+        return out;
+    }
+    // restPos points at '/'.
+    std::wstring rest = path.substr(restPos);
+    for (auto& c : rest) {
+        if (c == L'/') c = L'\\';
+    }
+    if (rest.empty() || rest[0] != L'\\') out += L"\\";
+    out += rest;
+    return out;
+}
+
 static RunResult runCommand(
     const ServerConfig& cfg,
     const std::string& command,
@@ -390,7 +428,7 @@ static RunResult runCommand(
     std::vector<wchar_t> cwdBuf;
     LPCWSTR lpCwd = nullptr;
     if (!cwd.empty()) {
-        cwdW = utf8ToWide(cwd);
+        cwdW = msysPathToWindows(utf8ToWide(cwd));
         cwdBuf.assign(cwdW.begin(), cwdW.end());
         cwdBuf.push_back(L'\0');
         lpCwd = cwdBuf.data();

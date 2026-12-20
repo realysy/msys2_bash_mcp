@@ -84,4 +84,34 @@ TEST(runCommand_integration_bash) {
         CHECK_MSG(r.error.empty(), "runCommand error: " + r.error);
         CHECK(r.stdoutText.find("--- truncated") != std::string::npos);
     }
+
+    // cwd accepts MSYS2-style paths like /d/mycode/...
+    {
+        wchar_t curBuf[MAX_PATH];
+        DWORD curLen = GetCurrentDirectoryW(MAX_PATH, curBuf);
+        CHECK(curLen > 2 && curLen < MAX_PATH);
+        std::wstring curW(curBuf, curLen);
+        CHECK(curW.size() >= 2 && curW[1] == L':');
+        std::wstring msysCwd = L"/";
+        msysCwd.push_back((wchar_t)towlower(curW[0]));
+        for (size_t i = 2; i < curW.size(); ++i) {
+            msysCwd.push_back(curW[i] == L'\\' ? L'/' : curW[i]);
+        }
+
+        std::atomic<bool> cancelled{false};
+        RunResult r = runCommand(cfg, "pwd -W", wideToUtf8(msysCwd),
+                                 30000, 1 << 20, cancelled);
+        CHECK_MSG(r.error.empty(), "runCommand error: " + r.error);
+        CHECK(r.exitCode == 0);
+        auto norm = [](std::string s) {
+            for (auto& c : s) {
+                if (c == '/') c = '\\';
+                if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+            }
+            while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+            return s;
+        };
+        CHECK_MSG(norm(r.stdoutText) == norm(wideToUtf8(curW)),
+                  "cwd mismatch: " + r.stdoutText + " vs " + wideToUtf8(curW));
+    }
 }

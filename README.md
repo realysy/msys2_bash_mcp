@@ -62,7 +62,7 @@ Tool arguments:
 | Name | Type | Default | Notes |
 |---|---|---|---|
 | `command` | string | required | Bash command line |
-| `cwd` | string | server cwd | Working directory |
+| `cwd` | string | server cwd | Working directory. Accepts Windows paths and MSYS2-style paths such as `/d/mycode` or `/cygdrive/d/mycode` (translated to `D:\mycode`). |
 | `timeout_ms` | integer | `600000` | Timeout in ms; kills the process tree |
 | `max_output_bytes` | integer | `4194304` | Per-stream output cap (clamped to 64 MiB) |
 

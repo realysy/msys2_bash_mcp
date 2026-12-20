@@ -88,7 +88,7 @@ instructions or system prompt:
 | Name | Type | Default | Notes |
 |---|---|---|---|
 | `command` (required) | string | — | Bash command line. |
-| `cwd` | string | server cwd | Working directory. Leave empty to inherit. |
+| `cwd` | string | server cwd | Working directory. Leave empty to inherit. Windows paths and MSYS2-style paths (`/d/mycode`, `/cygdrive/d/mycode`) are both accepted; MSYS2 paths are translated before spawning. |
 | `timeout_ms` | integer | `600000` | On expiry the entire process tree is killed. |
 | `max_output_bytes` | integer | `4194304` (4 MiB) | Per-stream (stdout / stderr), clamped to 64 MiB. Head + tail kept, middle elided. |
 
