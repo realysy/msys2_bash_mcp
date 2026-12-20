@@ -34,6 +34,7 @@ It can also be pointed at Git for Windows' bash by setting
 └── src/
     ├── main.cpp         ← entry point: includes module headers + main()
     ├── common.h         ← shared platform and std-library includes
+    ├── version.h        ← server version source of truth
     ├── utf8.h/.cpp      ← UTF-8/UTF-16 conversion + command-line escaping
     ├── env_block.h/.cpp ← child environment block construction
     ├── output_buffer.h/.cpp ← head/tail output truncation + pipe reader

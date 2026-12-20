@@ -18,6 +18,7 @@
 
 #include "common.h"
 #include "utf8.h"
+#include "version.h"
 #include "env_block.h"
 #include "output_buffer.h"
 #include "config.h"
@@ -98,7 +99,7 @@ int main() {
                 json result = {
                     {"protocolVersion", "2024-11-05"},
                     {"capabilities", {{"tools", json::object()}}},
-                    {"serverInfo", {{"name", "jcode-msys2-bash"}, {"version", "0.2.0"}}}
+                    {"serverInfo", {{"name", "jcode-msys2-bash"}, {"version", MSYS2_BASH_MCP_VERSION}}}
                 };
                 sendJson(makeResult(id, result));
             } else if (method == "tools/list") {
