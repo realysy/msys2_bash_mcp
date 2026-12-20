@@ -119,10 +119,13 @@ TEST(runCommand_integration_bash) {
     {
         ServerConfig denyCfg = cfg;
         std::string err;
-        CHECK(appendDenyRulesFromJson(json::array({"mkdir"}), denyCfg.denyRules, err));
+        // Use a harmless command: if the filter regresses, the test still
+        // fails on the missing "Blocked" error without touching the system.
+        CHECK(appendDenyRulesFromJson(json::array({"echo should-not-run"}),
+                                      denyCfg.denyRules, err));
 
         std::atomic<bool> cancelled{false};
-        RunResult blocked = runCommand(denyCfg, "mkdir /tmp/should_not_exist_ms2",
+        RunResult blocked = runCommand(denyCfg, "echo should-not-run",
                                        "", 30000, 1 << 20, cancelled);
         CHECK(blocked.error.find("Blocked by configuration") != std::string::npos);
         CHECK(blocked.stdoutText.empty());

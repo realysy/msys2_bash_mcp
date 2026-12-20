@@ -137,13 +137,16 @@ TEST(readUtf8File_reads_file_and_strips_bom) {
     DWORD written = 0;
     BOOL wok = WriteFile(h, content.data(), (DWORD)content.size(), &written, nullptr);
     CloseHandle(h);
-    CHECK(wok && written == content.size());
+    if (!wok || written != content.size()) {
+        DeleteFileW(tmpFile);
+        throw TestFailure("failed to write temp config file");
+    }
 
     std::string text, err;
-    CHECK_MSG(readUtf8File(tmpFile, text, err), err);
-    CHECK(text == "{\"denied_commands\":[\"rm -rf\"]}");
-
+    bool readOk = readUtf8File(tmpFile, text, err);
     DeleteFileW(tmpFile);
+    CHECK_MSG(readOk, err);
+    CHECK(text == "{\"denied_commands\":[\"rm -rf\"]}");
 
     std::string missingErr;
     std::string missingText;
