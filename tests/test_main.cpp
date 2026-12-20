@@ -26,6 +26,9 @@
 #include "cases/jsonrpc_tests.h"
 #include "cases/cancellation_tests.h"
 #include "cases/run_command_tests.h"
+#include "cases/run_command_p0_tests.h"
+#include "cases/safety_gate_tests.h"
+#include "cases/progress_tests.h"
 
 int main() {
     int failed = 0;

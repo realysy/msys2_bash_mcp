@@ -10,17 +10,33 @@
 #include "env_block.h"
 #include "output_buffer.h"
 #include "config.h"
+#include "command_risk.h"
 
 // ===================== Command execution =====================
 
 struct RunResult {
     std::string stdoutText;
     std::string stderrText;
+    std::string combinedText; // stdout + stderr in arrival order
+    ProgressInfo progress;
     int exitCode = -1;
     bool timedOut = false;
     bool wasCancelled = false;
+    bool blockedByGate = false;
     std::string error; // non-empty => could not even start / setup failed
 };
+
+static std::string runCommandCurrentDirUtf8() {
+    wchar_t* buf = (wchar_t*)std::malloc(MAX_PATH * sizeof(wchar_t));
+    if (!buf) return "";
+    DWORD len = GetCurrentDirectoryW(MAX_PATH, buf);
+    std::string out;
+    if (len > 2 && len < MAX_PATH) {
+        out = wideToUtf8(std::wstring(buf, len));
+    }
+    std::free(buf);
+    return out;
+}
 
 static RunResult runCommand(
     const ServerConfig& cfg,
@@ -28,7 +44,8 @@ static RunResult runCommand(
     const std::string& cwd,
     int timeoutMs,
     size_t maxOutputBytes,
-    std::atomic<bool>& cancelled)
+    std::atomic<bool>& cancelled,
+    const std::string& justification = "")
 {
     RunResult result;
 
@@ -38,6 +55,23 @@ static RunResult runCommand(
             result.error = denied;
             return result;
         }
+    }
+
+    // Built-in destructive-command gate: catastrofic targets are denied,
+    // out-of-tree destructive operations require a substantive justification.
+    {
+        std::string gateCwd = cwd.empty() ? runCommandCurrentDirUtf8() : cwd;
+        GateDecision dec = gateCommandRisk(command, justification, gateCwd);
+        if (dec.out != GateAllow) {
+            result.blockedByGate = true;
+            result.error = dec.text;
+            return result;
+        }
+    }
+
+    if (cancelled.load(std::memory_order_relaxed)) {
+        result.wasCancelled = true;
+        return result;
     }
 
     std::wstring bashPath = cfg.msys2Root + L"\\usr\\bin\\bash.exe";
@@ -58,7 +92,17 @@ static RunResult runCommand(
     auto envBlock = buildEnvBlock({
         {L"MSYSTEM", utf8ToWide(cfg.msystem)},
         {L"CHERE_INVOKING", L"1"},
-    });
+        {L"GIT_TERMINAL_PROMPT", L"0"},
+        {L"GIT_ASKPASS", L"true"},
+        {L"SSH_ASKPASS_REQUIRE", L"never"},
+        {L"GCM_INTERACTIVE", L"never"},
+        {L"DEBIAN_FRONTEND", L"noninteractive"},
+        {L"PAGER", L"cat"},
+        {L"GIT_PAGER", L"cat"},
+        {L"SYSTEMD_PAGER", L""},
+        {L"NPM_CONFIG_YES", L"true"},
+        {L"PIP_NO_INPUT", L"1"},
+    }, {L"SSH_ASKPASS"});
 
     // ---- Pipes ----
     SECURITY_ATTRIBUTES sa{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
@@ -190,9 +234,15 @@ static RunResult runCommand(
     // ---- Reader threads ----
     OutputBuffer outBuf(maxOutputBytes);
     OutputBuffer errBuf(maxOutputBytes);
+    MergedOutput merget(maxOutputBytes);
+    ProgressSink progressSink;
 
-    std::thread outThread([hOutRead, &outBuf]() { readPipeToBuffer(hOutRead, outBuf); });
-    std::thread errThread([hErrRead, &errBuf]() { readPipeToBuffer(hErrRead, errBuf); });
+    std::thread outThread([hOutRead, &outBuf, &merget, &progressSink]() {
+        readPipeToBuffer(hOutRead, outBuf, &progressSink, &merget, false);
+    });
+    std::thread errThread([hErrRead, &errBuf, &merget, &progressSink]() {
+        readPipeToBuffer(hErrRead, errBuf, &progressSink, &merget, true);
+    });
 
     // ---- Wait loop: poll for cancel and timeout ----
     const auto startTime = std::chrono::steady_clock::now();
@@ -238,6 +288,8 @@ static RunResult runCommand(
 
     result.stdoutText = outBuf.finalize();
     result.stderrText = errBuf.finalize();
+    result.combinedText = merget.finalize();
+    result.progress = progressSink.snapshot();
     return result;
 }
 

@@ -1,7 +1,8 @@
 # msys2_bash_mcp
 
-A local MCP stdio server for Windows that exposes a single tool, `msys2_bash`,
-which runs commands inside MSYS2 bash (UCRT64 by default). Git Bash is also
+A local MCP stdio server for Windows that exposes `msys2_bash` (run a command)
+and `msys2_bash_task` (poll/cancel background tasks).
+It runs commands inside MSYS2 bash (UCRT64 by default). Git Bash is also
 expected to work when pointed at its installation directory (see
 [Using with Git Bash](#using-with-git-bash)). This keeps the MSYS2 toolchain
 (`cmake`, `gcc`/`g++`, `ninja`, `pkg-config`, ...) usable by MCP-capable agents,
@@ -10,10 +11,16 @@ on Windows.
 
 ## Features
 
-- Non-interactive login shell (`--login -c`), preserving the working directory
+- Non-interactive login shell (`--login -c`), preserving the working directory,
+  with non-interactive env hardening (`PAGER=cat`, no `SSH_ASKPASS`, etc.)
 - Concurrent tool calls; only JSON-RPC stdout writes are serialized
 - Cancellation via `notifications/cancelled`
-- Timeout kills the whole process tree through a Windows Job Object
+- Built-in destructive-command safety gate with `justification` reflection
+- Timeout promotes slow foreground commands to background tasks instead of
+  killing the process tree; `msys2_bash_task` polls, waits, or cancels them
+- Merged stdout/stderr ordering with `[stderr] ` labels, progress parsing
+  (`JCODE_PROGRESS` / `JCODE_CHECKPOINT` markers and light heuristics), and
+  structured `_meta` (exit code, time-out, progress, intent)
 - Output truncation (head + tail) bounded by `max_output_bytes`
 
 ## Build
@@ -133,14 +140,32 @@ server exits with status 1 rather than running with a partially loaded policy.
 Note that this is a best-effort command-line filter, not a sandbox: it cannot
 prevent obfuscated or indirect execution.
 
-Tool arguments:
+Tool arguments (`msys2_bash`):
 
 | Name | Type | Default | Notes |
 |---|---|---|---|
 | `command` | string | required | Bash command line |
+| `intent` | string | empty | Short description of why the command runs |
+| `justification` | string | empty | Releases a gate-held out-of-tree destructive command |
 | `cwd` | string | server cwd | Working directory. Accepts Windows paths and MSYS2-style paths such as `/d/mycode` or `/cygdrive/d/mycode` (translated to `D:\mycode`). |
-| `timeout_ms` | integer | `600000` | Timeout in ms; kills the process tree |
-| `max_output_bytes` | integer | `4194304` | Per-stream output cap (clamped to 64 MiB) |
+| `timeout_ms` | integer | `600000` | Timeout in milliseconds; promotes to a background task on expiry |
+| `max_output_bytes` | integer | `30000` | Output cap (clamped to 16 MiB), UTF-8 safe head + tail |
+| `run_in_background` | boolean | `false` | Return a task id immediately |
+| `notify` / `wake` | boolean | `true` / `false` | Completion notification / session wake |
+| `stall_wake_seconds` | integer | `0` | Background wake tuning |
+
+Background tasks are managed with the `msys2_bash_task` tool
+(`action`: `status`, `output`, `wait`, `cancel`, `list`; plus `task_id` and
+optional `timeout_ms`).
+
+### Built-in destructive-command gate
+
+Even with no config, the server tokenizes commands and blocks catastrofic
+targets (drive roots, system paths, home directories, credential stores, device
+nodes) outright. Destructive operations outside the current working directory
+are held and ask the agent to re-issue with a substantive `justification`.
+Non-zero exit codes are reported as `[exit code: N]` text and in `_meta`
+rather than as an MCP `isError`.
 
 Quick smoke test (in MSYS2 bash):
 
@@ -148,6 +173,8 @@ Quick smoke test (in MSYS2 bash):
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | ./scripts/run.sh
 echo '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' | ./scripts/run.sh
 echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"msys2_bash","arguments":{"command":"gcc --version | head -1"}}}' | ./scripts/run.sh
+# Background / promoted tasks can be polled with msys2_bash_task:
+echo '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"msys2_bash_task","arguments":{"action":"list"}}}' | ./scripts/run.sh
 ```
 
 ## Risks and Disclaimer

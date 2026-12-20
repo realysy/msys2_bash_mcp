@@ -79,3 +79,10 @@ TEST(envBlock_sorted_by_name) {
     SetEnvironmentVariableW(L"MSYS2_BASH_MCP_TEST_ZZZ", nullptr);
     SetEnvironmentVariableW(L"MSYS2_BASH_MCP_TEST_AAA", nullptr);
 }
+
+TEST(envBlock_removes_variable_case_insensitively) {
+    SetEnvironmentVariableW(L"MSYS2_BASH_MCP_TEST_REMOVE", L"bye");
+    auto block = buildEnvBlock({}, {L"msys2_bash_mcp_test_remove"});
+    CHECK(findEnvValue(block, L"MSYS2_BASH_MCP_TEST_REMOVE") == L"<missing>");
+    SetEnvironmentVariableW(L"MSYS2_BASH_MCP_TEST_REMOVE", nullptr);
+}

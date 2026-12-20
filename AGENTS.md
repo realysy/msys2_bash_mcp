@@ -2,8 +2,9 @@
 
 ## What this is
 
-A local MCP stdio server that exposes a single tool called `msys2_bash`.
-The tool runs a command inside MSYS2's bash (UCRT64 by default), which is
+A local MCP stdio server that exposes `msys2_bash` (run a command) and
+`msys2_bash_task` (poll/cancel background tasks).
+The `msys2_bash` tool runs a command inside MSYS2's bash (UCRT64 by default), which is
 where the C/C++ toolchain lives (cmake, gcc/g++, ninja, pkg-config, etc.).
 It can also be pointed at Git for Windows' bash by setting
 `MSYS2_ROOT=C:\Program Files\Git` and `MSYSTEM=MINGW64` (the server finds
@@ -35,6 +36,8 @@ It can also be pointed at Git for Windows' bash by setting
     ├── utf8.h           ← UTF-8/UTF-16 conversion + command-line escaping
     ├── env_block.h      ← child environment block construction
     ├── output_buffer.h  ← head/tail output truncation + pipe reader
+    ├── progress.h       ← progress marker and heuristic parsing
+    ├── command_risk.h   ← built-in destructive-command safety gate
     ├── config.h         ← path mapping + denied-command configuration
     ├── run_command.h    ← bash process launch + Job Object lifecycle
     └── jsonrpc.h        ← JSON-RPC schema, dispatch, cancellation
@@ -85,7 +88,7 @@ The server reads these env vars:
 | `MSYS2_BASH_CONFIG` | unset | Path to a JSON config file with `{"denied_commands": [...]}` (top-level array also accepted). MSYS2-style paths allowed. |
 | `MSYS2_BASH_DENY_COMMANDS` | unset | JSON array of entries or newline-separated regex patterns for forbidden commands. |
 
-### Denied commands
+### Denied commands and safety gate
 
 Entries are ECMAScript regexes searched against the raw `command` string
 (case-insensitive by default). Each entry is either a string pattern or an
@@ -94,6 +97,14 @@ Matching commands are rejected before bash is spawned, returning a tool error
 `Blocked by configuration: ...`. Config is loaded once at startup; load or
 parse errors are printed to stderr and the server exits 1 (fail closed).
 This is a best-effort filter, not a sandbox.
+
+Independent of that configuration, the built-in safety gate tokenizes the
+command and blocks catastrofic targets (drive roots, system directories,
+home directories, credential stores, device nodes) outright. Destructive
+operations that target paths outside the working directory are held and ask
+the agent to re-issue with a substantive `justification`. The gate is still
+best-effort (for example, shell indirection through another interpreter is not
+fully analyzed).
 
 ### Telling an agent to use it
 
@@ -108,12 +119,23 @@ instructions or system prompt:
 
 ## Tool arguments
 
+`msys2_bash`:
+
 | Name | Type | Default | Notes |
 |---|---|---|---|
 | `command` (required) | string | — | Bash command line. |
+| `intent` | string | empty | Short description of why the command is run. |
+| `justification` | string | empty | Required to release a gate-held out-of-tree destructive command. |
 | `cwd` | string | server cwd | Working directory. Leave empty to inherit. Windows paths and MSYS2-style paths (`/d/mycode`, `/cygdrive/d/mycode`) are both accepted; MSYS2 paths are translated before spawning. |
-| `timeout_ms` | integer | `600000` | On expiry the entire process tree is killed. |
-| `max_output_bytes` | integer | `4194304` (4 MiB) | Per-stream (stdout / stderr), clamped to 64 MiB. Head + tail kept, middle elided. |
+| `timeout_ms` | integer | `600000` | In milliseconds. On expiry the command is promoted to a background task instead of being killed; poll `msys2_bash_task`. |
+| `max_output_bytes` | integer | `30000` | Clamped to 16 MiB. Head + tail kept, middle elided; UTF-8 safe. |
+| `run_in_background` | boolean | `false` | Start immediately and return a task id. |
+| `notify` | boolean | `true` | For background tasks, send a completion notification. |
+| `wake` | boolean | `false` | For background tasks, request session wake on completion. |
+| `stall_wake_seconds` | integer | `0` | Accepted for background task wake tuning. |
+
+`msys2_bash_task` (actions: `status`, `output`, `wait`, `cancel`, `list`):
+`task_id` identifies the task; `timeout_ms` bounds `wait`.
 
 ## Concurrency, cancellation, process tree
 
@@ -128,8 +150,14 @@ instructions or system prompt:
   corresponding active request. The wait loop polls every ~100 ms and, on
   cancel, calls `TerminateJobObject` on the request's Job Object. This
   kills the whole tree (`bash` → `cmake` → `gcc` → `cc1plus`).
-- **Timeout:** identical mechanism, just triggered by elapsed time. The
-  Job Object exit code is `124` (same convention as GNU `timeout`).
+- **Timeout:** foreground calls are waited on up to `timeout_ms`; on expiry
+the command is promoted to a background task (task id returned) instead of
+having its process tree killed. Background tasks can be polled, waited on, or
+cancelled via `msys2_bash_task`. Internal cancellation still terminates the
+whole Job Object with exit code `124`.
+- **Environment:** child processes get non-interactive env hardening
+  (`PAGER=cat`, `GIT_TERMINAL_PROMPT=0`, `SSH_ASKPASS_REQUIRE=never`, etc.)
+  and `SSH_ASKPASS` is removed.
 - **Shutdown:** on stdin EOF the server waits for in-flight `tools/call`
   requests to finish before exiting.
 
@@ -154,9 +182,13 @@ instructions or system prompt:
 
 ## Known limitations
 
-- **Truncation is per-stream.** stdout and stderr each get their own
-  `max_output_bytes` budget, so the combined response can be up to
-  `2 * max_output_bytes`. Reduce `max_output_bytes` if you want a tighter
-  cap.
+- **Truncation is per-stream internally, UTF-8 safe.** The JSON-RPC response
+  uses the merged stdout/stderr stream (stderr lines are prefixed with
+  `[stderr] `), bounded by `max_output_bytes`. Reduce `max_output_bytes` if you
+  want a tighter cap.
+- **Progress** is parsed from optional `JCODE_PROGRESS` / `JCODE_CHECKPOINT`
+  marker lines and from light heuristics (percentages, ratios, `n of m`).
+- **Failure exit codes** are reported as attached text (`[exit code: N]`) and
+  in `_meta`, not as an MCP tool-level `isError`.
 - **Path mapping.** MSYS2 converts many Windows paths automatically, but
   prefer `/c/...` / `/e/...` style paths to avoid surprises.

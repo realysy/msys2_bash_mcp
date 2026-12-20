@@ -1,7 +1,7 @@
 // msys2_bash_mcp
 //
-// A minimal MCP stdio server exposing a single tool `msys2_bash` that runs
-// commands inside MSYS2 bash on Windows (UCRT64 by default).
+// A minimal MCP stdio server exposing `msys2_bash` (run commands in MSYS2
+// bash on Windows) and `msys2_bash_task` (manage background tasks).
 //
 // Feature set:
 //  - One bash process per tools/call, managed by a Windows Job Object so
@@ -102,7 +102,7 @@ int main() {
                 };
                 sendJson(makeResult(id, result));
             } else if (method == "tools/list") {
-                sendJson(makeResult(id, json{{"tools", json::array({buildToolSchema()})}}));
+                sendJson(makeResult(id, json{{"tools", json::array({buildToolSchema(), buildTaskToolSchema()})}}));
             } else if (method == "tools/call") {
                 handleToolCallAsync(id, params, cfg);
             } else if (method == "ping") {

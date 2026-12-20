@@ -23,12 +23,15 @@ static std::wstring envEntryNameUpper(const std::wstring& entry) {
 // Build a UTF-16 environment block by copying the current process env and
 // applying overrides. Windows env var names are case-insensitive.
 static std::vector<wchar_t> buildEnvBlock(
-    const std::vector<std::pair<std::wstring, std::wstring>>& overrides)
+    const std::vector<std::pair<std::wstring, std::wstring>>& overrides,
+    const std::vector<std::wstring>& removes)
 {
     std::vector<wchar_t> block;
 
     std::unordered_map<std::wstring, std::wstring> valueByUpper;
     std::unordered_map<std::wstring, std::wstring> originalName;
+    std::unordered_set<std::wstring> removeUpper;
+    for (const auto& k : removes) removeUpper.insert(upperW(k));
     for (const auto& [k, v] : overrides) {
         std::wstring uk = upperW(k);
         valueByUpper[uk] = v;
@@ -52,7 +55,7 @@ static std::vector<wchar_t> buildEnvBlock(
                     block.insert(block.end(), newEntry.begin(), newEntry.end());
                     block.push_back(L'\0');
                     applied.insert(uk);
-                } else {
+                } else if (!removeUpper.count(uk)) {
                     block.insert(block.end(), entry.begin(), entry.end());
                     block.push_back(L'\0');
                 }
@@ -98,6 +101,12 @@ static std::vector<wchar_t> buildEnvBlock(
 
     block.push_back(L'\0'); // double-NUL terminator
     return block;
+}
+
+static inline std::vector<wchar_t> buildEnvBlock(
+    const std::vector<std::pair<std::wstring, std::wstring>>& overrides)
+{
+    return buildEnvBlock(overrides, {});
 }
 
 #endif
