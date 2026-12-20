@@ -132,7 +132,7 @@ Windows 自己的 CI 调用方式一致（参见
 文件缺失）会输出到 stderr，服务器以状态 1 退出，而不是带着部分策略运行。
 注意这只是尽最大努力的命令行过滤器，不是沙盒：它无法阻止混淆或间接执行。
 
-`msys2_bash` 工具参数：
+### `msys2_bash` 工具参数
 
 | 名称 | 类型 | 默认 | 说明 |
 |---|---|---|---|
@@ -146,8 +146,15 @@ Windows 自己的 CI 调用方式一致（参见
 | `notify` / `wake` | boolean | `true` / `false` | 完成通知 / 会话唤醒 |
 | `stall_wake_seconds` | integer | `0` | 后台唤醒调优参数 |
 
-后台任务由 `msys2_bash_task` 工具管理（`action`：`status`、`output`、`wait`、
-`cancel`、`list`，外加 `task_id` 和可选的 `timeout_ms`）。
+### `msys2_bash_task` 工具参数
+
+`msys2_bash_task` 管理后台任务，包括因超时由前台提升的命令。
+
+| 名称 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `action` | string | `status` | `status`、`output`、`wait`、`cancel`、`list` 之一 |
+| `task_id` | string | `list` 外必填 | 要查看或操作的任务 id |
+| `timeout_ms` | integer | `600000` | `wait` 的等待上限（毫秒） |
 
 ### 内置破坏性命令安全门
 

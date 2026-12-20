@@ -142,7 +142,7 @@ server exits with status 1 rather than running with a partially loaded policy.
 Note that this is a best-effort command-line filter, not a sandbox: it cannot
 prevent obfuscated or indirect execution.
 
-Tool arguments (`msys2_bash`):
+### `msys2_bash` tool arguments
 
 | Name | Type | Default | Notes |
 |---|---|---|---|
@@ -156,9 +156,16 @@ Tool arguments (`msys2_bash`):
 | `notify` / `wake` | boolean | `true` / `false` | Completion notification / session wake |
 | `stall_wake_seconds` | integer | `0` | Background wake tuning |
 
-Background tasks are managed with the `msys2_bash_task` tool
-(`action`: `status`, `output`, `wait`, `cancel`, `list`; plus `task_id` and
-optional `timeout_ms`).
+### `msys2_bash_task` tool arguments
+
+`msys2_bash_task` manages background tasks, including commands promoted
+from the foreground on timeout.
+
+| Name | Type | Default | Notes |
+|---|---|---|---|
+| `action` | string | `status` | One of `status`, `output`, `wait`, `cancel`, `list` |
+| `task_id` | string | required except for `list` | Task to inspect or manage |
+| `timeout_ms` | integer | `600000` | Wait limit for `wait` |
 
 ### Built-in destructive-command gate
 
