@@ -114,14 +114,6 @@ system prompt) such as:
   `/etc/profile`, so the working directory is preserved across the shell
   invocation. Without it, `cmake --build .` runs in the wrong directory.
 
-## Why C++ instead of Rust
-
-jcode itself is Rust, but the user's MSYS2 UCRT64 environment has a
-C++ toolchain (g++) available by default. Writing the MCP server in C++
-means the only build-time requirement is CMake + g++ — no `rustup`, no
-`cargo` crates to download. `nlohmann/json` is the only external header
-(one bundled header under `3rd/`, no fetch step).
-
 ## Known limitations
 
 - **Cannot override jcode's built-in `bash` tool.** This MCP only *adds*
