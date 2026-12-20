@@ -55,3 +55,12 @@ TEST(outputBuffer_chunked_byte_by_byte) {
     // headLimit=3, tailLimit=3 -> head "abc", tail "hij", omitted 4.
     CHECK(buf.finalize() == "abc\n--- truncated 4 bytes ---\nhij");
 }
+
+TEST(outputBuffer_zero_limit_is_safe) {
+    OutputBuffer buf(0);
+    const std::string data = "abc";
+    buf.append(data.data(), data.size());
+    CHECK(buf.truncated);
+    CHECK(buf.totalBytes == 3);
+    CHECK(buf.finalize() == "\n--- truncated 3 bytes ---\n");
+}

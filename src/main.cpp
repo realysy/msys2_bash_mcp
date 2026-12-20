@@ -211,7 +211,13 @@ struct OutputBuffer {
     }
 
     void append(const char* data, size_t len) {
+        if (len == 0) return;
         totalBytes += len;
+
+        if (tailLimit == 0) {
+            truncated = true;
+            return;
+        }
 
         size_t i = 0;
         if (head.size() < headLimit) {
@@ -307,14 +313,18 @@ static RunResult runCommand(
     HANDLE hOutRead = nullptr, hOutWrite = nullptr;
     HANDLE hErrRead = nullptr, hErrWrite = nullptr;
 
+    auto closePipes = [&]() {
+        if (hOutRead) { CloseHandle(hOutRead); hOutRead = nullptr; }
+        if (hOutWrite) { CloseHandle(hOutWrite); hOutWrite = nullptr; }
+        if (hErrRead) { CloseHandle(hErrRead); hErrRead = nullptr; }
+        if (hErrWrite) { CloseHandle(hErrWrite); hErrWrite = nullptr; }
+    };
+
     if (!CreatePipe(&hOutRead, &hOutWrite, &sa, 0) ||
         !CreatePipe(&hErrRead, &hErrWrite, &sa, 0))
     {
         DWORD err = GetLastError();
-        if (hOutRead) CloseHandle(hOutRead);
-        if (hOutWrite) CloseHandle(hOutWrite);
-        if (hErrRead) CloseHandle(hErrRead);
-        if (hErrWrite) CloseHandle(hErrWrite);
+        closePipes();
         result.error = "CreatePipe failed (error " + std::to_string(err) + ")";
         return result;
     }
@@ -328,6 +338,12 @@ static RunResult runCommand(
         L"NUL", GENERIC_READ,
         FILE_SHARE_READ | FILE_SHARE_WRITE,
         &sa, OPEN_EXISTING, 0, nullptr);
+    if (hNul == INVALID_HANDLE_VALUE) {
+        DWORD err = GetLastError();
+        closePipes();
+        result.error = "CreateFile(NUL) failed (error " + std::to_string(err) + ")";
+        return result;
+    }
 
     // ---- Job Object (KILL_ON_JOB_CLOSE + TerminateJobObject) ----
     HANDLE hJob = CreateJobObjectW(nullptr, nullptr);
@@ -337,13 +353,37 @@ static RunResult runCommand(
         SetInformationJobObject(hJob, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli));
     }
 
-    // ---- STARTUPINFO ----
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdOutput = hOutWrite;
-    si.hStdError = hErrWrite;
-    si.hStdInput = hNul ? hNul : INVALID_HANDLE_VALUE;
+    // ---- STARTUPINFOEX with explicit handle inheritance list ----
+    STARTUPINFOEXW siex{};
+    siex.StartupInfo.cb = sizeof(siex);
+    siex.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    siex.StartupInfo.hStdOutput = hOutWrite;
+    siex.StartupInfo.hStdError = hErrWrite;
+    siex.StartupInfo.hStdInput = hNul;
+
+    HANDLE inheritList[3] = {hOutWrite, hErrWrite, hNul};
+    SIZE_T attrSize = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &attrSize);
+    std::vector<char> attrBuf(attrSize);
+    LPPROC_THREAD_ATTRIBUTE_LIST attrList =
+        reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attrBuf.data());
+    bool attrInitialized =
+        InitializeProcThreadAttributeList(attrList, 1, 0, &attrSize) != FALSE;
+    bool attrOk = attrInitialized &&
+        UpdateProcThreadAttribute(attrList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                  inheritList, sizeof(inheritList),
+                                  nullptr, nullptr) != FALSE;
+    if (!attrOk) {
+        DWORD err = GetLastError();
+        if (attrInitialized) DeleteProcThreadAttributeList(attrList);
+        CloseHandle(hNul);
+        closePipes();
+        if (hJob) CloseHandle(hJob);
+        result.error = "ProcThreadAttribute setup failed (error " +
+                       std::to_string(err) + ")";
+        return result;
+    }
+    siex.lpAttributeList = attrList;
 
     // ---- cwd ----
     std::wstring cwdW;
@@ -363,28 +403,34 @@ static RunResult runCommand(
         cmdline.data(),
         nullptr,
         nullptr,
-        TRUE, // inherit handles (hOutWrite, hErrWrite, hNul)
-        CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
+        TRUE, // inherit only the handles in PROC_THREAD_ATTRIBUTE_HANDLE_LIST
+        CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT |
+            EXTENDED_STARTUPINFO_PRESENT,
         envBlock.data(),
         lpCwd,
-        &si,
+        &siex.StartupInfo,
         &pi);
 
+    DeleteProcThreadAttributeList(attrList);
+
     // Parent no longer needs the write ends or the NUL handle.
-    CloseHandle(hOutWrite);
-    CloseHandle(hErrWrite);
-    if (hNul) CloseHandle(hNul);
+    CloseHandle(hOutWrite); hOutWrite = nullptr;
+    CloseHandle(hErrWrite); hErrWrite = nullptr;
+    CloseHandle(hNul); hNul = nullptr;
 
     if (!ok) {
         DWORD err = GetLastError();
-        CloseHandle(hOutRead);
-        CloseHandle(hErrRead);
+        closePipes();
         if (hJob) CloseHandle(hJob);
         result.error = "CreateProcess failed (error " + std::to_string(err) + ")";
         return result;
     }
 
-    if (hJob) AssignProcessToJobObject(hJob, pi.hProcess);
+    if (hJob && !AssignProcessToJobObject(hJob, pi.hProcess)) {
+        // Fall back to TerminateProcess if the job cannot be used.
+        CloseHandle(hJob);
+        hJob = nullptr;
+    }
     ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
 
@@ -447,7 +493,7 @@ static RunResult runCommand(
 static std::mutex g_stdoutMutex;
 
 static void sendJson(const json& j) {
-    std::string s = j.dump();
+    std::string s = j.dump(-1, ' ', false, json::error_handler_t::replace);
     s.push_back('\n');
     std::lock_guard<std::mutex> lk(g_stdoutMutex);
     fwrite(s.data(), 1, s.size(), stdout);
@@ -554,12 +600,16 @@ static void handleToolCallAsync(json id, json params, ServerConfig cfg) {
                 return;
             }
 
-            json args = params.value("arguments", json::object());
+            const json args = params.value("arguments", json::object());
             const std::string command = args.value("command", "");
             const std::string cwd = args.value("cwd", "");
             const int timeoutMs = args.value("timeout_ms", 600000);
-            const size_t maxOutputBytes =
-                (size_t)args.value("max_output_bytes", (int64_t)(4 * 1024 * 1024));
+            int64_t rawMaxOutput =
+                args.value("max_output_bytes", (int64_t)(4 * 1024 * 1024));
+            if (rawMaxOutput < 0) rawMaxOutput = 0;
+            constexpr int64_t kMaxOutputCap = 64 * 1024 * 1024;
+            if (rawMaxOutput > kMaxOutputCap) rawMaxOutput = kMaxOutputCap;
+            const size_t maxOutputBytes = (size_t)rawMaxOutput;
 
             RunResult r = runCommand(
                 cfg, command, cwd, timeoutMs, maxOutputBytes, activeReq->cancelled);
@@ -666,33 +716,38 @@ int main() {
             continue; // ignore malformed
         }
 
-        const std::string method = msg.value("method", "");
-        const json id = msg.contains("id") ? msg["id"] : json();
-        const json params = msg.value("params", json::object());
+        try {
+            const std::string method = msg.value("method", "");
+            const json id = msg.contains("id") ? msg["id"] : json();
+            const json params = msg.value("params", json::object());
 
-        if (id.is_null()) {
-            // Notification
-            if (method == "notifications/cancelled") {
-                handleCancelNotification(params);
+            if (id.is_null()) {
+                // Notification
+                if (method == "notifications/cancelled") {
+                    handleCancelNotification(params);
+                }
+                continue;
             }
-            continue;
-        }
 
-        if (method == "initialize") {
-            json result = {
-                {"protocolVersion", "2024-11-05"},
-                {"capabilities", {{"tools", json::object()}}},
-                {"serverInfo", {{"name", "jcode-msys2-bash"}, {"version", "0.2.0"}}}
-            };
-            sendJson(makeResult(id, result));
-        } else if (method == "tools/list") {
-            sendJson(makeResult(id, json{{"tools", json::array({buildToolSchema()})}}));
-        } else if (method == "tools/call") {
-            handleToolCallAsync(id, params, cfg);
-        } else if (method == "ping") {
-            sendJson(makeResult(id, json::object()));
-        } else {
-            sendJson(makeError(id, -32601, "Method not found: " + method));
+            if (method == "initialize") {
+                json result = {
+                    {"protocolVersion", "2024-11-05"},
+                    {"capabilities", {{"tools", json::object()}}},
+                    {"serverInfo", {{"name", "jcode-msys2-bash"}, {"version", "0.2.0"}}}
+                };
+                sendJson(makeResult(id, result));
+            } else if (method == "tools/list") {
+                sendJson(makeResult(id, json{{"tools", json::array({buildToolSchema()})}}));
+            } else if (method == "tools/call") {
+                handleToolCallAsync(id, params, cfg);
+            } else if (method == "ping") {
+                sendJson(makeResult(id, json::object()));
+            } else {
+                sendJson(makeError(id, -32601, "Method not found: " + method));
+            }
+        } catch (const std::exception& e) {
+            json errId = (msg.is_object() && msg.contains("id")) ? msg["id"] : json();
+            sendJson(makeError(errId, -32600, std::string("Invalid Request: ") + e.what()));
         }
     }
     return 0;
