@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "msys2": {
+      "command": "D:\\mycode\\msys2_bash_mcp\\build\\msys2_bash_mcp.exe",
+      "args": [],
+      "env": {
+        "MSYS2_ROOT": "E:\\msys2\\msys64",
+        "MSYSTEM": "UCRT64"
+      }
+    }
+  }
+}
