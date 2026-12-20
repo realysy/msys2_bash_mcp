@@ -87,4 +87,5 @@ echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"msys2_bash
 
 ## License
 
-MIT NO Claude. See [LICENSE](LICENSE).
+MIT + NO CLAUDE License (MITNC-1.0). See [LICENSE](LICENSE) and
+<https://github.com/the-shop/mitnc>.
