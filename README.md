@@ -1,9 +1,10 @@
 # msys2_bash_mcp
 
 A local MCP stdio server for Windows that exposes a single tool, `msys2_bash`,
-which runs commands inside MSYS2 bash (UCRT64 by default). This keeps the
-MSYS2 toolchain (`cmake`, `gcc`/`g++`, `ninja`, `pkg-config`, ...) usable by
-MCP-capable agents.
+which runs commands inside MSYS2 bash (UCRT64 by default). Git Bash is also
+expected to work when pointed at its installation directory (see
+[Using with Git Bash](#using-with-git-bash)). This keeps the MSYS2 toolchain
+(`cmake`, `gcc`/`g++`, `ninja`, `pkg-config`, ...) usable by MCP-capable agents.
 
 ## Features
 
@@ -58,6 +59,36 @@ Environment variables:
 | `MSYSTEM` | `UCRT64` | Toolchain environment passed to bash |
 | `MSYS2_BASH_CONFIG` | unset | Path to a JSON config file (see below). MSYS2-style paths such as `/d/config.json` are accepted. |
 | `MSYS2_BASH_DENY_COMMANDS` | unset | Denied command patterns: a JSON array (same entries as `denied_commands`) or newline-separated regex patterns |
+
+### Using with Git Bash
+
+Git for Windows ships an MSYS2-based bash at
+`C:\Program Files\Git\usr\bin\bash.exe`, so the server can use it by pointing
+`MSYS2_ROOT` at the Git installation root and setting `MSYSTEM` to `MINGW64`:
+
+```json
+{
+  "mcpServers": {
+    "msys2": {
+      "command": "C:\\path\\to\\msys2_bash_mcp.exe",
+      "args": [],
+      "env": {
+        "MSYS2_ROOT": "C:\\Program Files\\Git",
+        "MSYSTEM": "MINGW64"
+      }
+    }
+  }
+}
+```
+
+The server resolves `<MSYS2_ROOT>\usr\bin\bash.exe` and runs it with
+`--login -c`, which matches how Git for Windows' own CI invokes
+`C:/Program Files/Git/usr/bin/bash.exe` in
+[`git-for-windows/git`](https://github.com/git-for-windows/git).
+This combination has not been tested in this repository yet; if Git Bash is
+your primary shell, verify a simple `tools/call` before relying on it. The tool
+is still named `msys2_bash` and its default `MSYS2_ROOT`/`MSYSTEM` remain
+MSYS2-oriented.
 
 ### Forbidden commands
 

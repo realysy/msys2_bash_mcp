@@ -5,6 +5,9 @@
 A local MCP stdio server that exposes a single tool called `msys2_bash`.
 The tool runs a command inside MSYS2's bash (UCRT64 by default), which is
 where the C/C++ toolchain lives (cmake, gcc/g++, ninja, pkg-config, etc.).
+It can also be pointed at Git for Windows' bash by setting
+`MSYS2_ROOT=C:\Program Files\Git` and `MSYSTEM=MINGW64` (the server finds
+`usr\bin\bash.exe` under the root; not yet tested in this repo).
 
 ## Repository layout
 
