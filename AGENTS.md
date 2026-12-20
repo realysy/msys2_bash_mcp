@@ -121,12 +121,6 @@ instructions or system prompt:
   `/etc/profile`, so the working directory is preserved across the shell
   invocation. Without it, `cmake --build .` runs in the wrong directory.
 
-## Why C++
-
-Writing the MCP server in C++ means the only build-time requirement is
-CMake + g++ — no Rust toolchain or crate downloads. `nlohmann/json` is the
-only external header (bundled under `3rd/`).
-
 ## Security notes
 
 - The tool executes arbitrary commands with the user's privileges; there is
